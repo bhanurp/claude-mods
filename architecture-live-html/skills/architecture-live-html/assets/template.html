@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live flow diagram</title>
+<meta name="claude:search" content="Live flow diagram template.">
+<!-- architecture-live-html template. Theme tokens and semantic node classes are derived from
+     archify (Apache-2.0, https://github.com/tt-a1i/archify). The flow player is new. -->
+<style>
+  :root, [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #020617; --canvas-dot: rgba(148, 163, 184, 0.16);
+    --text: #ffffff; --text-muted: #94a3b8;
+    --panel: rgba(15, 23, 42, 0.5); --panel-border: #1e293b; --lane-stroke: #334155;
+    --arrow: #94a3b8; --arrow-emphasis: #34d399; --mask: #0f172a;
+    --frontend-fill: rgba(8, 51, 68, 0.4);      --frontend-stroke: #22d3ee;
+    --backend-fill: rgba(6, 78, 59, 0.4);       --backend-stroke: #34d399;
+    --database-fill: rgba(76, 29, 149, 0.4);    --database-stroke: #a78bfa;
+    --cloud-fill: rgba(120, 53, 15, 0.3);       --cloud-stroke: #fbbf24;
+    --security-fill: rgba(136, 19, 55, 0.4);    --security-stroke: #fb7185;
+    --messagebus-fill: rgba(251, 146, 60, 0.3); --messagebus-stroke: #fb923c;
+    --external-fill: rgba(30, 41, 59, 0.5);     --external-stroke: #94a3b8;
+    --toolbar-bg: rgba(15, 23, 42, 0.8); --toolbar-border: #334155;
+    --toolbar-text: #e2e8f0; --toolbar-hover: rgba(30, 41, 59, 0.95);
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f5f7; --canvas-dot: #e2e7ec;
+    --text: #111827; --text-muted: #5b6474;
+    --panel: #ffffff; --panel-border: #e5e7eb; --lane-stroke: #cbd5e1;
+    --arrow: #64748b; --arrow-emphasis: #059669; --mask: #ffffff;
+    --frontend-fill: rgba(34, 211, 238, 0.15);   --frontend-stroke: #0891b2;
+    --backend-fill: rgba(52, 211, 153, 0.18);    --backend-stroke: #059669;
+    --database-fill: rgba(167, 139, 250, 0.2);   --database-stroke: #7c3aed;
+    --cloud-fill: rgba(251, 191, 36, 0.18);      --cloud-stroke: #d97706;
+    --security-fill: rgba(251, 113, 133, 0.15);  --security-stroke: #e11d48;
+    --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c;
+    --external-fill: rgba(148, 163, 184, 0.18);  --external-stroke: #64748b;
+    --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1;
+    --toolbar-text: #334155; --toolbar-hover: #ffffff;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1560px; margin: 0 auto; padding: 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  h1 { font-size: 20px; margin: 0; }
+  #subtitle, #flow-desc { color: var(--text-muted); margin: 2px 0 0; }
+  button { font: inherit; color: var(--toolbar-text); background: var(--toolbar-bg); border: 1px solid var(--toolbar-border); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--toolbar-hover); }
+  button:focus-visible { outline: 2px solid var(--frontend-stroke); outline-offset: 2px; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #flows { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
+  #flows button[aria-pressed="true"], #steps button[aria-current], #loop[aria-pressed="true"] { border-color: var(--arrow-emphasis); }
+  #flows button[aria-pressed="true"] { color: var(--arrow-emphasis); font-weight: 600; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage, .side { border: 1px solid var(--panel-border); border-radius: 12px; padding: 14px; }
+  .stage { background: var(--bg) radial-gradient(var(--canvas-dot) 1px, transparent 1px) 0 0 / 20px 20px; }
+  .side { background: var(--panel); }
+  .side h2 { font-size: 15px; margin: 0; }
+  svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  #play { min-width: 92px; }
+  #count { color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  #caption { min-height: 2.9em; margin: 10px 2px 0; }
+  #steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  #steps button { width: 100%; text-align: left; display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; padding: 8px; }
+  #steps .n { color: var(--arrow-emphasis); font-weight: 700; grid-row: span 3; }
+  #steps small { color: var(--text-muted); }
+
+  .mono { font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+  .c-mask { fill: var(--mask); }
+  .c-frontend   { fill: var(--frontend-fill);   stroke: var(--frontend-stroke); }
+  .c-backend    { fill: var(--backend-fill);    stroke: var(--backend-stroke); }
+  .c-database   { fill: var(--database-fill);   stroke: var(--database-stroke); }
+  .c-cloud      { fill: var(--cloud-fill);      stroke: var(--cloud-stroke); }
+  .c-security   { fill: var(--security-fill);   stroke: var(--security-stroke); }
+  .c-messagebus { fill: var(--messagebus-fill); stroke: var(--messagebus-stroke); }
+  .c-external   { fill: var(--external-fill);   stroke: var(--external-stroke); }
+
+  .group rect { fill: none; stroke: var(--lane-stroke); stroke-dasharray: 6 6; }
+  .group text { fill: var(--text-muted); font-size: 10px; }
+  .node, .edge, .lbl { transition: opacity 0.25s; }
+  .node .shape { stroke-width: 1.4; }
+  .node .label { fill: var(--text); font-size: 12px; font-weight: 600; text-anchor: middle; }
+  .node .sublabel { fill: var(--text-muted); font-size: 9.5px; text-anchor: middle; }
+  .edge .line { fill: none; stroke: var(--arrow); stroke-width: 1.4; stroke-linejoin: round; marker-end: url(#ah); }
+  .lbl rect { fill: var(--bg); }
+  .lbl text { fill: var(--arrow); font-size: 10px; dominant-baseline: central; }
+  .lbl .num { fill: var(--arrow-emphasis); font-weight: 700; }
+  #ah path { fill: var(--arrow); }
+  #ah-on path, #token { fill: var(--arrow-emphasis); }
+  #token { filter: drop-shadow(0 0 6px var(--arrow-emphasis)); }
+  #token .halo { opacity: 0.25; }
+
+  /* Flow states: off = not in the selected flow, done = passed, active = current step. */
+  .off { opacity: 0.22; }
+  .edge.done .line, .edge.active .line { stroke: var(--arrow-emphasis); marker-end: url(#ah-on); }
+  .lbl.done text, .lbl.active text { fill: var(--text); }
+  .edge:not(.off) .line { stroke-dasharray: 6 6; animation: dash 1.1s linear infinite; } /* live: dashes move toward the arrowhead */
+  .edge.active .line { stroke-width: 2.4; animation-duration: 0.4s; }
+  .node.lit .shape { stroke-width: 2.4; filter: drop-shadow(0 0 6px var(--arrow-emphasis)); }
+  .node.hit .shape { animation: hit 0.6s ease-out; }
+  [data-frozen] .edge .line { animation-play-state: paused; } /* the reader pressed Pause */
+  @keyframes dash { to { stroke-dashoffset: -12; } }
+  @keyframes hit { from { stroke-width: 7; } to { stroke-width: 2.4; } }
+  /* Reduced motion: no motion until the reader presses Play. */
+  @media (prefers-reduced-motion: reduce) { html:not([data-state="playing"]) .edge .line, .node.hit .shape { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1 id="title"></h1><p id="subtitle"></p></div>
+    <button id="theme" type="button">Theme</button>
+  </header>
+  <nav id="flows" aria-label="Flows"></nav>
+  <main>
+    <section class="stage">
+      <svg id="svg" role="img"></svg>
+      <div class="controls">
+        <button id="prev" type="button" aria-label="Previous step">◀ Prev</button>
+        <button id="play" type="button">▶ Play</button>
+        <button id="next" type="button" aria-label="Next step">Next ▶</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="loop" type="button" aria-pressed="true">Loop</button>
+        <span id="count"></span>
+      </div>
+      <p id="caption" aria-live="polite"></p>
+    </section>
+    <aside class="side">
+      <h2 id="flow-name"></h2>
+      <p id="flow-desc"></p>
+      <ol id="steps"></ol>
+    </aside>
+  </main>
+</div>
+
+<!-- DIAGRAM DATA: scripts/build.mjs replaces the content of this block. -->
+<script type="application/json" id="diagram">
+{
+  "title": "Sample: read and write paths",
+  "subtitle": "Replace this data block with scripts/build.mjs",
+  "nodes": [
+    { "id": "client", "type": "frontend", "label": "Client", "sublabel": "browser", "pos": [40, 120] },
+    { "id": "api", "type": "backend", "label": "API", "sublabel": "REST", "pos": [330, 120] },
+    { "id": "db", "type": "database", "label": "Database", "sublabel": "primary", "pos": [620, 120] }
+  ],
+  "groups": [{ "label": "Service", "wraps": ["api", "db"] }],
+  "edges": [
+    { "id": "req", "from": "client", "to": "api", "label": "HTTP request" },
+    { "id": "res", "from": "api", "to": "client", "label": "HTTP response" },
+    { "id": "query", "from": "api", "to": "db", "label": "SQL" },
+    { "id": "rows", "from": "db", "to": "api", "label": "rows / ack" }
+  ],
+  "flows": [
+    { "id": "read", "name": "Read path", "description": "The client reads one record.",
+      "steps": [{ "edge": "req", "note": "GET /items/1" }, { "edge": "query", "note": "SELECT" }, { "edge": "rows" }, { "edge": "res", "note": "200 OK" }] },
+    { "id": "write", "name": "Write path", "description": "The client creates one record.",
+      "steps": [{ "edge": "req", "note": "POST /items" }, { "edge": "query", "note": "INSERT" }, { "edge": "rows", "note": "ack" }, { "edge": "res", "note": "201 Created" }] }
+  ]
+}
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id), root = document.documentElement, NS = 'http://www.w3.org/2000/svg';
+  const DUR = 1300, GAP = 350, OFF = 7; // ms per step, ms between steps, px between a request/response pair
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const N = {}, E = {};
+  let D, flow, token, k = 0, p = 1, playing = false, loop = true, frozen = false, raf = 0, timer = 0, last = 0; // k = current step (1-based, 0 = none), p = progress on its edge
+
+  const svgEl = (tag, attrs, parent, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const a in attrs) e.setAttribute(a, attrs[a]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.append(e);
+    return e;
+  };
+  const box = n => { const [x, y] = n.pos, [w, h] = n.size; return { x, y, w, h, cx: x + w / 2, cy: y + h / 2 }; };
+  const anchor = (b, [px, py]) => {
+    const dx = px - b.cx, dy = py - b.cy;
+    return Math.abs(dx) / b.w >= Math.abs(dy) / b.h ? [dx > 0 ? b.x + b.w : b.x, b.cy] : [b.cx, dy > 0 ? b.y + b.h : b.y];
+  };
+
+  // --- Routing. Lines never go through a node when a free path exists. ---
+  const PAD = 8, CH = 36, LANE = 14; // px: clearance around a node, distance of a detour channel, distance between two channels
+  const taken = [], laneUse = {};   // segments of routed lines, detour channels in use
+  const segs = pts => pts.slice(1).map((q, i) => [pts[i], q]);
+  // Returns the id of the first node that the line touches. With `lines`, also returns true when the line lies on a routed line.
+  function hit(pts, A, B, pad, lines) {
+    for (const [[x1, y1], [x2, y2]] of segs(pts)) {
+      for (const n of D.nodes) {
+        const q = box(n), d = n === A || n === B ? -1 : pad;
+        if (Math.max(x1, x2) > q.x - d && Math.min(x1, x2) < q.x + q.w + d && Math.max(y1, y2) > q.y - d && Math.min(y1, y2) < q.y + q.h + d) return n.id;
+      }
+      if (lines) for (const [[a1, b1], [a2, b2]] of taken) {
+        const h = y1 === y2 && b1 === b2 && Math.abs(y1 - b1) < 10 && Math.min(Math.max(x1, x2), Math.max(a1, a2)) - Math.max(Math.min(x1, x2), Math.min(a1, a2)) > 4;
+        const v = x1 === x2 && a1 === a2 && Math.abs(x1 - a1) < 10 && Math.min(Math.max(y1, y2), Math.max(b1, b2)) - Math.max(Math.min(y1, y2), Math.min(b1, b2)) > 4;
+        if (h || v) return true;
+      }
+    }
+    return null;
+  }
+  // Center line between two nodes. detour = false: straight line, one elbow, or one corner. Returns null when a node is in the way.
+  // detour = true: go around through a free channel (below first, then above, right, left). Last resort: the direct line.
+  function centerline(A, B, detour) {
+    const a = box(A), b = box(B), sx = Math.sign(b.cx - a.cx) || 1, sy = Math.sign(b.cy - a.cy) || 1;
+    const side = (q, s) => s === 'R' ? [q.x + q.w, q.cy] : s === 'L' ? [q.x, q.cy] : s === 'T' ? [q.cx, q.y] : [q.cx, q.y + q.h];
+    const H = sx > 0 ? 'RL' : 'LR', V = sy > 0 ? 'BT' : 'TB', horiz = Math.abs(b.cx - a.cx) >= Math.abs(b.cy - a.cy);
+    const hvh = () => { const s = side(a, H[0]), e = side(b, H[1]), m = (s[0] + e[0]) / 2; return s[1] === e[1] ? [s, e] : [s, [m, s[1]], [m, e[1]], e]; };
+    const vhv = () => { const s = side(a, V[0]), e = side(b, V[1]), m = (s[1] + e[1]) / 2; return s[0] === e[0] ? [s, e] : [s, [s[0], m], [e[0], m], e]; };
+    const hv = [side(a, H[0]), [b.cx, a.cy], side(b, V[1])], vh = [side(a, V[0]), [a.cx, b.cy], side(b, H[1])];
+    const direct = horiz ? [hvh(), vhv(), hv, vh] : [vhv(), hvh(), vh, hv];
+    if (!detour) return direct.find(c => !hit(c, A, B, PAD)) || null;
+    const lo = Math.min(a.x, b.x), hi = Math.max(a.x + a.w, b.x + b.w), top = Math.min(a.y, b.y), bot = Math.max(a.y + a.h, b.y + b.h);
+    const band = D.nodes.map(box).filter(q => q.x < hi && q.x + q.w > lo && q.y < bot && q.y + q.h > top); // the nodes to go around
+    const lane = (key, base, dir) => base + dir * (CH + LANE * (laneUse[key + base] = (laneUse[key + base] || 0) + 1) - LANE);
+    const around = {
+      B: () => { const y = lane('B', Math.max(...band.map(q => q.y + q.h)), 1); return [side(a, 'B'), [a.cx, y], [b.cx, y], side(b, 'B')]; },
+      T: () => { const y = lane('T', Math.min(...band.map(q => q.y)), -1); return [side(a, 'T'), [a.cx, y], [b.cx, y], side(b, 'T')]; },
+      R: () => { const x = lane('R', Math.max(...band.map(q => q.x + q.w)), 1); return [side(a, 'R'), [x, a.cy], [x, b.cy], side(b, 'R')]; },
+      L: () => { const x = lane('L', Math.min(...band.map(q => q.x)), -1); return [side(a, 'L'), [x, a.cy], [x, b.cy], side(b, 'L')]; },
+    };
+    for (const k of horiz ? 'BTRL' : 'RLBT') { const c = around[k](); if (!hit(c, A, B, PAD, true)) return c; }
+    return direct[0];
+  }
+  // Moves a line o px to the right-hand side of its travel direction. A request and its response stay parallel.
+  function offset(pts, o) {
+    const nrm = i => { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], l = Math.hypot(x2 - x1, y2 - y1) || 1; return [(y1 - y2) / l, (x2 - x1) / l]; };
+    return pts.map(([x, y], i) => {
+      const p = nrm(Math.max(0, i - 1)), q = nrm(Math.min(pts.length - 2, i)), same = p[0] === q[0] && p[1] === q[1];
+      return [x + o * (same ? p[0] : p[0] + q[0]), y + o * (same ? p[1] : p[1] + q[1])];
+    });
+  }
+  function routeAll() {
+    const center = new Map(), key = e => [e.from, e.to].sort().join('\n'), auto = [];
+    for (const e of D.edges) {
+      if (e.via && e.via.length) { e.pts = [anchor(box(N[e.from]), e.via[0]), ...e.via, anchor(box(N[e.to]), e.via[e.via.length - 1])]; taken.push(...segs(e.pts)); }
+      else auto.push(e);
+    }
+    for (const detour of [false, true]) for (const e of auto) { // direct lines first, so that a detour can keep clear of them
+      if (center.has(key(e))) continue;
+      const [p, q] = [e.from, e.to].sort(), c = centerline(N[p], N[q], detour);
+      if (c) { center.set(key(e), c); taken.push(...segs(c)); }
+    }
+    const crossings = [];
+    for (const e of D.edges) {
+      if (!e.pts) { const c = center.get(key(e)); e.pts = offset(e.from <= e.to ? c : c.slice().reverse(), e.paired ? OFF : 0); }
+      const n = hit(e.pts, N[e.from], N[e.to], 0);
+      if (n) crossings.push(`${e.id} > ${n}`);
+    }
+    if (crossings.length) root.dataset.crossings = crossings.join(' | '); // scripts/validate.mjs reads this
+  }
+
+  // Label on the edge. A paired edge puts its label on the side away from its partner.
+  // The label moves along the edge when the middle is on a node, on a different line, or on a label that is already there.
+  let labelBoxes = [];
+  function label(e, nums) {
+    e.text.textContent = '';
+    if (nums.length) svgEl('tspan', { class: 'num' }, e.text, nums.join(',') + ' ');
+    svgEl('tspan', {}, e.text, e.label);
+    const lines = D.edges.filter(o => o !== e).flatMap(o => segs(o.pts)).map(([[x1, y1], [x2, y2]]) => ({ x: Math.min(x1, x2) - 2, y: Math.min(y1, y2) - 2, w: Math.abs(x2 - x1) + 4, h: Math.abs(y2 - y1) + 4 }));
+    const L = e.path.getTotalLength(), busy = [...labelBoxes, ...D.nodes.map(box), ...lines];
+    let bb;
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.5]) { // the last 0.5 is the fallback
+      const m = e.path.getPointAtLength(L * t), q = e.path.getPointAtLength(L * t + 1);
+      const nx = m.y - q.y, ny = q.x - m.x, side = Math.abs(nx) > 0.5, d = !e.paired ? 0 : side ? 7 : 12;
+      e.text.setAttribute('x', m.x + nx * d);
+      e.text.setAttribute('y', m.y + ny * d);
+      e.text.setAttribute('text-anchor', !d || !side ? 'middle' : nx > 0 ? 'start' : 'end');
+      const r = e.text.getBBox();
+      bb = { x: r.x - 3, y: r.y - 1, w: r.width + 6, h: r.height + 2 };
+      if (!busy.some(o => bb.x < o.x + o.w && o.x < bb.x + bb.w && bb.y < o.y + o.h && o.y < bb.y + bb.h)) break;
+    }
+    labelBoxes.push(bb);
+    for (const [a, v] of [['x', bb.x], ['y', bb.y], ['width', bb.w], ['height', bb.h]]) e.rect.setAttribute(a, v);
+  }
+
+  function build() {
+    if (!(D.nodes || []).length || !(D.edges || []).length || !(D.flows || []).length) throw new Error('nodes, edges and flows are required');
+    document.title = $('title').textContent = D.title || 'Live flow diagram';
+    $('subtitle').textContent = D.subtitle || '';
+    const svg = $('svg');
+    svg.setAttribute('aria-label', D.title || 'Flow diagram');
+    const defs = svgEl('defs', {}, svg);
+    for (const id of ['ah', 'ah-on']) svgEl('path', { d: 'M0,1L10,5L0,9z' }, svgEl('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: 'userSpaceOnUse', orient: 'auto' }, defs));
+    const gGroups = svgEl('g', {}, svg), gEdges = svgEl('g', {}, svg), gLabels = svgEl('g', {}, svg), gNodes = svgEl('g', {}, svg); // labels are above all lines, nodes are above both
+
+    const ext = [Infinity, Infinity, -Infinity, -Infinity];
+    const grow = (x, y) => { ext[0] = Math.min(ext[0], x); ext[1] = Math.min(ext[1], y); ext[2] = Math.max(ext[2], x); ext[3] = Math.max(ext[3], y); };
+    for (const n of D.nodes) {
+      n.size = n.size || [150, 60];
+      N[n.id] = n;
+      const b = box(n), g = n.g = svgEl('g', { class: 'node' }, gNodes);
+      grow(b.x, b.y); grow(b.x + b.w, b.y + b.h);
+      svgEl('rect', { class: 'c-mask', x: b.x, y: b.y, width: b.w, height: b.h, rx: 8 }, g);
+      svgEl('rect', { class: 'shape c-' + (n.type || 'external'), x: b.x, y: b.y, width: b.w, height: b.h, rx: 8 }, g);
+      svgEl('text', { class: 'label', x: b.cx, y: b.cy + (n.sublabel ? -3 : 4) }, g, n.label);
+      if (n.sublabel) svgEl('text', { class: 'sublabel mono', x: b.cx, y: b.cy + 14 }, g, n.sublabel);
+    }
+    for (const gr of D.groups || []) {
+      const bs = gr.wraps.map(id => { if (!N[id]) throw new Error(`Group "${gr.label}" names unknown node "${id}"`); return box(N[id]); });
+      const x = Math.min(...bs.map(b => b.x)) - 22, y = Math.min(...bs.map(b => b.y)) - 34;
+      const w = Math.max(...bs.map(b => b.x + b.w)) + 22 - x, h = Math.max(...bs.map(b => b.y + b.h)) + 22 - y;
+      grow(x, y); grow(x + w, y + h);
+      const g = svgEl('g', { class: 'group' }, gGroups);
+      svgEl('rect', { x, y, width: w, height: h, rx: 12 }, g);
+      svgEl('text', { class: 'mono', x: x + 12, y: y + 16 }, g, gr.label);
+    }
+    const pairs = new Set(D.edges.map(e => e.from + '\n' + e.to));
+    for (const e of D.edges) {
+      if (!N[e.from] || !N[e.to]) throw new Error(`Edge "${e.id}" names an unknown node`);
+      E[e.id] = e;
+      e.paired = pairs.has(e.to + '\n' + e.from);
+    }
+    routeAll();
+    for (const e of D.edges) {
+      for (const [x, y] of e.pts) grow(x, y);
+      e.g = svgEl('g', { class: 'edge' }, gEdges); // edges are drawn before nodes: a line can never be on top of a node
+      e.path = svgEl('path', { class: 'line', d: 'M' + e.pts.map(q => q.join(',')).join('L') }, e.g);
+      e.lg = svgEl('g', { class: 'lbl' }, gLabels);
+      e.rect = svgEl('rect', { rx: 3 }, e.lg);
+      e.text = svgEl('text', { class: 'mono' }, e.lg);
+    }
+    token = svgEl('g', { id: 'token' }, svg);
+    svgEl('circle', { class: 'halo', r: 11 }, token);
+    svgEl('circle', { r: 5.5 }, token);
+    const vw = ext[2] - ext[0] + 60, vh = ext[3] - ext[1] + 60;
+    svg.setAttribute('viewBox', `${ext[0] - 30} ${ext[1] - 30} ${vw} ${vh}`);
+    svg.style.maxWidth = vw * 1.4 + 'px';
+
+    for (const f of D.flows) {
+      f.steps.forEach((s, i) => { if (!E[s.edge]) throw new Error(`Flow "${f.id}" step ${i + 1} names unknown edge "${s.edge}"`); });
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = f.name; b.dataset.id = f.id;
+      b.onclick = () => { selectFlow(f); location.hash = f.id; }; // a plain #flow-id also works in a Claude artifact link
+      $('flows').append(b);
+    }
+  }
+
+  function selectFlow(f) {
+    flow = f;
+    for (const b of $('flows').children) b.setAttribute('aria-pressed', b.dataset.id === f.id);
+    $('flow-name').textContent = f.name;
+    $('flow-desc').textContent = f.description || '';
+    const nums = {};
+    f.steps.forEach((s, i) => (nums[s.edge] = nums[s.edge] || []).push(i + 1));
+    labelBoxes = [];
+    for (const e of D.edges) label(e, nums[e.id] || []);
+    $('steps').textContent = '';
+    f.steps.forEach((s, i) => {
+      const e = E[s.edge], b = document.createElement('button');
+      b.type = 'button';
+      for (const [tag, cls, text] of [['span', 'n', i + 1], ['b', '', `${N[e.from].label} → ${N[e.to].label}`], ['span', 'mono', e.label], ['small', '', s.note]]) {
+        if (text == null) continue;
+        const c = document.createElement(tag);
+        c.className = cls; c.textContent = text;
+        b.append(c);
+      }
+      b.onclick = () => { playing = false; go(i + 1, true); };
+      $('steps').append(document.createElement('li'));
+      $('steps').lastChild.append(b);
+    });
+    go(playing ? 1 : 0, playing); // a running player continues in the new flow
+  }
+
+  function place() {
+    const cur = flow.steps[k - 1];
+    token.setAttribute('visibility', cur ? 'visible' : 'hidden');
+    if (!cur) return;
+    const path = E[cur.edge].path, pt = path.getPointAtLength(p * path.getTotalLength());
+    token.setAttribute('transform', `translate(${pt.x},${pt.y})`);
+  }
+
+  function render() {
+    const steps = flow.steps, n = steps.length, cur = steps[k - 1], end = k === n && p >= 1;
+    const used = new Set(steps.map(s => s.edge)), done = new Set(steps.slice(0, Math.max(0, k - 1)).map(s => s.edge));
+    const inFlow = new Set(), lit = new Set();
+    steps.forEach((s, i) => {
+      const e = E[s.edge];
+      inFlow.add(e.from).add(e.to);
+      if (i < k) lit.add(e.from);
+      if (i < k - 1 || (i === k - 1 && p >= 1)) lit.add(e.to);
+    });
+    for (const e of D.edges) {
+      const state = !used.has(e.id) ? ' off' : cur && cur.edge === e.id ? ' active' : done.has(e.id) ? ' done' : '';
+      e.g.setAttribute('class', 'edge' + state);
+      e.lg.setAttribute('class', 'lbl' + state);
+    }
+    for (const nd of D.nodes) nd.g.setAttribute('class', 'node' + (inFlow.has(nd.id) ? '' : ' off') + (lit.has(nd.id) ? ' lit' : '') + (cur && p >= 1 && E[cur.edge].to === nd.id ? ' hit' : ''));
+    place();
+    root.dataset.flow = flow.id;
+    root.dataset.step = k;
+    root.dataset.state = playing ? 'playing' : end ? 'done' : k ? 'paused' : 'idle';
+    root.toggleAttribute('data-frozen', frozen);
+    $('loop').setAttribute('aria-pressed', loop);
+    $('play').textContent = playing ? '❚❚ Pause' : end ? '↻ Replay' : '▶ Play';
+    $('prev').disabled = k === 0;
+    $('next').disabled = end;
+    $('count').textContent = `Step ${k} / ${n}`;
+    const e = cur && E[cur.edge];
+    $('caption').textContent = e ? `${k}. ${N[e.from].label} → ${N[e.to].label}: ${e.label}${cur.note ? ' — ' + cur.note : ''}` : flow.description || 'Press Play to start the flow.';
+    [...$('steps').children].forEach((li, i) => i === k - 1 ? li.firstChild.setAttribute('aria-current', 'step') : li.firstChild.removeAttribute('aria-current'));
+  }
+
+  function stop() { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; }
+  function arrive() {
+    p = 1; raf = 0;
+    const end = k === flow.steps.length;
+    if (end && !loop) playing = false;
+    render();
+    if (playing) timer = setTimeout(() => go(end ? 1 : k + 1, true), end ? 1600 : GAP);
+  }
+  function frame(t) {
+    stop();
+    p = Math.min(1, p + Math.max(0, t - last) / DUR);
+    last = t;
+    if (p >= 1) return arrive();
+    place();
+    queue();
+  }
+  // The timer keeps the flow moving when the browser draws no frames (hidden tab, headless check).
+  function queue() { raf = requestAnimationFrame(frame); timer = setTimeout(() => frame(performance.now()), 120); }
+  function run() { last = performance.now(); queue(); }
+  function go(i, animate) {
+    stop();
+    frozen = false;
+    k = i;
+    p = animate && i > 0 ? 0 : 1;
+    render();
+    if (p < 1) run();
+  }
+
+  function init() {
+    build();
+    $('play').onclick = () => {
+      frozen = playing;
+      if (playing) { playing = false; stop(); render(); return; }
+      playing = true;
+      if (p < 1) { render(); run(); } else go(k === flow.steps.length ? 1 : k + 1, true);
+    };
+    $('next').onclick = () => { playing = frozen = false; if (p < 1) { stop(); arrive(); } else if (k < flow.steps.length) go(k + 1, true); };
+    $('prev').onclick = () => { playing = false; go(Math.max(0, k - 1), false); };
+    $('restart').onclick = () => { playing = false; go(0, false); };
+    $('loop').onclick = () => { loop = !loop; render(); };
+    $('theme').onclick = () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; };
+    addEventListener('keydown', ev => {
+      if (ev.target.closest('button') && (ev.key === ' ' || ev.key === 'Enter')) return;
+      if (ev.key === ' ') { ev.preventDefault(); $('play').click(); }
+      else if (ev.key === 'ArrowRight') $('next').click();
+      else if (ev.key === 'ArrowLeft') $('prev').click();
+    });
+    // Deep link: #<flow-id>, or #flow=<id>&step=<n>&once (local file only). once = no loop.
+    const h = new URLSearchParams(location.hash.slice(1)), byHash = () => D.flows.find(f => f.id === location.hash.slice(1));
+    addEventListener('hashchange', () => { const f = byHash(); if (f && f !== flow) selectFlow(f); });
+    selectFlow(D.flows.find(f => f.id === h.get('flow')) || byHash() || D.flows[0]);
+    loop = !h.has('once');
+    if (h.has('step')) go(Math.max(0, Math.min(flow.steps.length, +h.get('step') || 0)), false);
+    else if (!reduced) $('play').click(); // live: the flow starts on load
+  }
+
+  if (matchMedia('(prefers-color-scheme: light)').matches) root.dataset.theme = 'light';
+  try { D = JSON.parse($('diagram').textContent); init(); }
+  catch (err) { root.dataset.error = err.message; $('caption').textContent = 'Diagram error: ' + err.message; }
+})();
+</script>
+</body>
+</html>
