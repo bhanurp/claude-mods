@@ -6,6 +6,11 @@
       "name": "session-prs",
       "source": "./session-prs",
       "description": "Band above the prompt that tracks the PRs your session used, with status, CI, review and comments."
+    },
+    {
+      "name": "architecture-live-html",
+      "source": "./architecture-live-html",
+      "description": "Skill that makes a live architecture or flow diagram as one self-contained HTML file, with animated arrows, numbered steps and named flows."
     }
   ]
 }

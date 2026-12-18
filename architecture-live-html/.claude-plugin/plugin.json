@@ -1,0 +1,6 @@
+{
+  "name": "architecture-live-html",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Skill that makes a live architecture or flow diagram as one self-contained HTML file: animated arrows, numbered steps, play, pause and step controls, and named flows."
+}
